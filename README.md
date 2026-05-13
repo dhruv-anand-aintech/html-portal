@@ -24,27 +24,19 @@ Then in any existing Claude Code session: type `/mcp` to reconnect, or restart C
 
 ## How it works
 
-```
-[Claude Code / Codex]                                       [your browser]
-       │                                                          ▲
-       │ MCP tool call:                                            │
-       │   present_and_await_feedback(html, title?)                │ render
-       ▼                                                          │
-[html-portal MCP server]  ──── WebSocket push artifact id ────▶  [viewer]
-       │                                                          │
-       │ long-poll, no timeout                                     │ scroll + Enter to queue comments
-       │                                                          │ Cmd+Enter to submit
-       │                                                          ▼
-       │            POST /submit { artifactId, buckets[] }   ◀── bucketing + html2canvas-pro
-       │
-       ▼
-[tool result: alternating text + image content blocks]
+```mermaid
+flowchart TD
+    A["Claude Code / Codex CLI"] -->|"tool call:<br/>present_and_await_feedback(html, title?)"| B["html-portal MCP server<br/><i>stdio · HTTP · WebSocket</i>"]
+    B -->|"WebSocket push: artifact id"| C["Browser viewer<br/><i>iframe · composer · pins</i>"]
+    U(("you")) -. "scroll · Enter queues · Cmd+Enter submits" .-> C
+    C -->|"POST /submit:<br/>scroll-clustered screenshots + comments"| B
+    B -->|"tool result:<br/>image + text content blocks"| A
 ```
 
-- Comments cluster by scroll proximity (overlap > 30% merges); one screenshot per cluster.
-- Indefinite long-poll — the tool waits as long as you do.
-- One artifact at a time per server process; concurrent calls return `PORTAL_BUSY`.
-- Screenshots use `html2canvas-pro` (modern-CSS friendly). If a region fails, a 1×1 placeholder lands instead — your comments still get through and the error is logged to the server.
+- Comments cluster by **scroll proximity** (viewport overlap > 30% merges); one screenshot per cluster.
+- **Indefinite long-poll** — the tool waits as long as you do.
+- **One artifact at a time** per server process; concurrent calls return `PORTAL_BUSY`.
+- Screenshots use `html2canvas-pro` (modern-CSS friendly: `color-mix()`, `oklch()`, etc.). If a region fails, a 1×1 placeholder lands instead — your comments still get through and the error is logged to the server.
 
 The full spec — architecture diagram, state machine, edge cases — lives at [`docs/spec.html`](docs/spec.html). Open it in a browser.
 

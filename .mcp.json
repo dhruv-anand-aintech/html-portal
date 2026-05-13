@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "html-portal": {
+      "command": "npx",
+      "args": ["-y", "tsx", "src/index.ts"]
+    }
+  }
+}

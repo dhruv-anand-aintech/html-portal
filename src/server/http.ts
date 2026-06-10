@@ -7,6 +7,7 @@ import { loadArtifactHtml } from "./artifacts.js";
 import { resolveSubmission, isPending } from "./longPoll.js";
 import { attachWebSocketServer, viewerCount } from "./ws.js";
 import { log } from "./log.js";
+import { applyCorsHeaders, isAllowedBrowserOrigin } from "./origin.js";
 import type { SubmissionPayload } from "../shared/types.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -63,6 +64,10 @@ function notFound(res: ServerResponse) {
   send(res, 404, "Not Found");
 }
 
+function isProtectedBrowserWrite(method: string, url: string): boolean {
+  return method === "POST" && (url === "/submit" || url === "/debug-log");
+}
+
 export interface HttpServerHandle {
   url: string;
   port: number;
@@ -75,10 +80,15 @@ export function startHttpServer(port: number): Promise<HttpServerHandle> {
       const url = req.url || "/";
       const method = req.method || "GET";
 
-      // Permissive CORS for local-host clients (tests, MCP Inspector).
-      res.setHeader("Access-Control-Allow-Origin", "*");
-      res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-      res.setHeader("Access-Control-Allow-Headers", "content-type");
+      applyCorsHeaders(req, res);
+
+      if (
+        (method === "OPTIONS" ||
+          isProtectedBrowserWrite(method, url)) &&
+        !isAllowedBrowserOrigin(req.headers.origin)
+      ) {
+        return send(res, 403, "FORBIDDEN_ORIGIN");
+      }
 
       if (method === "OPTIONS") {
         res.writeHead(204);

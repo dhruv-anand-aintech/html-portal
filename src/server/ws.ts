@@ -3,6 +3,7 @@ import type { Server as HttpServer } from "node:http";
 import type { ArtifactMeta, ArtifactWsMessage } from "../shared/types.js";
 import { getCurrentArtifact } from "./artifacts.js";
 import { log } from "./log.js";
+import { isAllowedBrowserOrigin } from "./origin.js";
 
 const clients: Set<WebSocket> = new Set();
 let wss: WebSocketServer | null = null;
@@ -12,6 +13,11 @@ export function attachWebSocketServer(httpServer: HttpServer): void {
 
   httpServer.on("upgrade", (req, socket, head) => {
     if (req.url !== "/ws") {
+      socket.destroy();
+      return;
+    }
+    if (!isAllowedBrowserOrigin(req.headers.origin)) {
+      socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
       socket.destroy();
       return;
     }

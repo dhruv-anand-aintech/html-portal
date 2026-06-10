@@ -163,7 +163,25 @@ async function main() {
     process.exit(1);
   }
 
-  // 6. Simulate a viewer submission with two buckets.
+  // 6. Malformed viewer submissions should be rejected without resolving the pending tool call.
+  const badSubmitResp = await fetch(`${ENDPOINT}/submit`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      artifactId,
+      buckets: [
+        {
+          range: [0, 800],
+          comments: [
+            { id: "bad", text: "missing screenshot", scrollY: 100, viewportH: 700, timestamp: Date.now() },
+          ],
+        },
+      ],
+    }),
+  });
+  check("/submit rejects malformed bucket", badSubmitResp.status === 400, `got ${badSubmitResp.status}`);
+
+  // 7. Simulate a viewer submission with two valid buckets.
   const submitResp = await fetch(`${ENDPOINT}/submit`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -190,7 +208,7 @@ async function main() {
   });
   check("/submit returned 204", submitResp.status === 204, `got ${submitResp.status}`);
 
-  // 7. Receive the tool/call response.
+  // 8. Receive the tool/call response.
   const callResult = await callPromise;
   check("tool/call resolved", !!callResult);
 
@@ -219,7 +237,7 @@ async function main() {
   check("structuredContent.annotated true", structured?.annotated === true);
   check("structuredContent.buckets length 2", Array.isArray(structured?.buckets) && structured.buckets.length === 2);
 
-  // 8. Concurrent call should be rejected (PORTAL_BUSY).
+  // 9. Concurrent call should be rejected (PORTAL_BUSY).
   // First we need to call once more to leave no pending state.
   // Actually after the resolve, the registry is empty, so a second call would block.
   // To verify PORTAL_BUSY, fire two calls back-to-back without resolving the first.

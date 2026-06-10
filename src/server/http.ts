@@ -68,6 +68,46 @@ function isProtectedBrowserWrite(method: string, url: string): boolean {
   return method === "POST" && (url === "/submit" || url === "/debug-log");
 }
 
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function isValidSubmissionPayload(value: unknown): value is SubmissionPayload {
+  if (!value || typeof value !== "object") return false;
+  const body = value as SubmissionPayload;
+  if (typeof body.artifactId !== "string" || !Array.isArray(body.buckets)) {
+    return false;
+  }
+  return body.buckets.every((bucket) => {
+    if (!bucket || typeof bucket !== "object") return false;
+    if (
+      !Array.isArray(bucket.range) ||
+      bucket.range.length !== 2 ||
+      !isFiniteNumber(bucket.range[0]) ||
+      !isFiniteNumber(bucket.range[1])
+    ) {
+      return false;
+    }
+    if (
+      typeof bucket.dataUrl !== "string" ||
+      !/^data:image\/(png|jpeg|jpg);base64,/i.test(bucket.dataUrl)
+    ) {
+      return false;
+    }
+    if (!Array.isArray(bucket.comments)) return false;
+    return bucket.comments.every(
+      (comment) =>
+        comment &&
+        typeof comment === "object" &&
+        typeof comment.id === "string" &&
+        typeof comment.text === "string" &&
+        isFiniteNumber(comment.scrollY) &&
+        isFiniteNumber(comment.viewportH) &&
+        isFiniteNumber(comment.timestamp),
+    );
+  });
+}
+
 export interface HttpServerHandle {
   url: string;
   port: number;
@@ -129,11 +169,9 @@ export function startHttpServer(port: number): Promise<HttpServerHandle> {
           );
         }
         if (
-          !body ||
-          typeof body.artifactId !== "string" ||
-          !Array.isArray(body.buckets)
+          !isValidSubmissionPayload(body)
         ) {
-          return send(res, 400, "BAD_REQUEST: missing artifactId or buckets");
+          return send(res, 400, "BAD_REQUEST: malformed submission payload");
         }
         const ok = resolveSubmission(body.artifactId, body);
         if (!ok) {
